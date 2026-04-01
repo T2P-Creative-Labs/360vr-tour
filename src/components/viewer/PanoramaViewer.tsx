@@ -1,0 +1,217 @@
+'use client';
+
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { Viewer as PhotoSphereViewer } from "@photo-sphere-viewer/core";
+import type { PanoramaNode } from "@/features/tour/types";
+import {
+  logPrefix,
+  preflightPanoramaAssets,
+  stringifyError,
+} from "./panoramaDiagnostics";
+import { runIntroAnimation } from "./panoramaIntro";
+import { getPanoramaKey, getRetinaMinLevelWidth, toTilesPanorama } from "./panoramaTiles";
+import {
+  createPanoramaViewer,
+  getAutorotatePlugin,
+  syncMarkers,
+} from "./panoramaViewerRuntime";
+import styles from "./PanoramaViewer.module.css";
+
+type PanoramaViewerProps = {
+  node: PanoramaNode;
+  className?: string;
+  style?: CSSProperties;
+  defaultZoomLevel?: number;
+  onReady?: (viewer: PhotoSphereViewer) => void;
+  onLoadError?: (error: unknown) => void;
+};
+
+const LOAD_TIMEOUT_MS = 12000;
+
+export function PanoramaViewer({
+  node,
+  className,
+  style,
+  defaultZoomLevel = 50,
+  onReady,
+  onLoadError,
+}: PanoramaViewerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const viewerRef = useRef<PhotoSphereViewer | null>(null);
+  const currentPanoramaKeyRef = useRef<string | null>(null);
+  const loadingPanoramaKeyRef = useRef<string | null>(null);
+  const loadTimeoutRef = useRef<number | null>(null);
+  const introCompletedRef = useRef(false);
+  const introAnimationRef = useRef<ReturnType<typeof runIntroAnimation> | null>(null);
+  const loadAttemptRef = useRef(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const clearLoadTimeout = useEffectEvent(() => {
+    if (loadTimeoutRef.current !== null) {
+      window.clearTimeout(loadTimeoutRef.current);
+      loadTimeoutRef.current = null;
+    }
+  });
+
+  const startIntro = useEffectEvent((viewer: PhotoSphereViewer, targetPitch = 0, targetYaw = 0) => {
+    introAnimationRef.current?.cancel();
+
+    const autorotate = getAutorotatePlugin(viewer);
+
+    introAnimationRef.current = runIntroAnimation({
+      viewer,
+      autorotate,
+      targetPitch,
+      targetYaw,
+      targetZoomLevel: defaultZoomLevel,
+    });
+
+    void introAnimationRef.current.then((completed) => {
+      if (completed) {
+        introCompletedRef.current = true;
+      }
+    });
+  });
+
+  const handleReady = useEffectEvent((viewer: PhotoSphereViewer) => {
+    console.info(logPrefix(node.id), "viewer ready");
+    onReady?.(viewer);
+  });
+
+  const handleLoadError = useEffectEvent((error: unknown) => {
+    clearLoadTimeout();
+    setErrorMessage(
+      `Could not load panorama ${node.id}. ${stringifyError(error)}`,
+    );
+    console.error(logPrefix(node.id), "load error", error);
+    onLoadError?.(error);
+  });
+
+  const loadNode = useEffectEvent(async (viewer: PhotoSphereViewer) => {
+    const nextPanoramaKey = getPanoramaKey(node);
+
+    if (
+      currentPanoramaKeyRef.current === nextPanoramaKey ||
+      loadingPanoramaKeyRef.current === nextPanoramaKey
+    ) {
+      return;
+    }
+
+    const attemptId = loadAttemptRef.current + 1;
+
+    loadingPanoramaKeyRef.current = nextPanoramaKey;
+    loadAttemptRef.current = attemptId;
+    clearLoadTimeout();
+    setErrorMessage(null);
+    loadTimeoutRef.current = window.setTimeout(() => {
+      if (loadAttemptRef.current !== attemptId) {
+        return;
+      }
+
+      setErrorMessage(
+        `Panorama ${node.id} is taking too long to load. Verify tile metadata and generated files under /public/tour/${node.id}/tiles.`,
+      );
+    }, LOAD_TIMEOUT_MS);
+
+    try {
+      await preflightPanoramaAssets(node);
+
+      const panoramaConfig = toTilesPanorama(node.panorama);
+
+      await viewer.setPanorama(panoramaConfig, {
+        caption: node.caption,
+        showLoader: false,
+      });
+      if (loadAttemptRef.current !== attemptId) {
+        return;
+      }
+
+      syncMarkers(viewer, node);
+      if (!introCompletedRef.current) {
+        startIntro(viewer);
+      }
+      clearLoadTimeout();
+      loadingPanoramaKeyRef.current = null;
+      setErrorMessage(null);
+      currentPanoramaKeyRef.current = nextPanoramaKey;
+      console.info(logPrefix(node.id), "setPanorama resolved");
+    } catch (error) {
+      loadingPanoramaKeyRef.current = null;
+      handleLoadError(error);
+    }
+  });
+
+  useEffect(() => {
+    const container = containerRef.current;
+
+    if (!container) {
+      return;
+    }
+
+    const viewer = createPanoramaViewer({
+      container,
+      nodeId: node.id,
+      onIntroClick: (pitch, yaw) => {
+        if (!introCompletedRef.current) {
+          startIntro(viewer, pitch, yaw);
+        }
+      },
+    });
+
+    viewerRef.current = viewer;
+    handleReady(viewer);
+    void loadNode(viewer);
+
+    return () => {
+      viewerRef.current = null;
+      currentPanoramaKeyRef.current = null;
+      loadingPanoramaKeyRef.current = null;
+      introAnimationRef.current?.cancel();
+      clearLoadTimeout();
+      viewer.destroy();
+    };
+  }, [defaultZoomLevel]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const nextPanoramaKey = getPanoramaKey(node);
+
+    if (
+      !viewer ||
+      currentPanoramaKeyRef.current === nextPanoramaKey ||
+      loadingPanoramaKeyRef.current === nextPanoramaKey
+    ) {
+      return;
+    }
+
+    void loadNode(viewer);
+  }, [node]);
+
+  const mergedClassName = className
+    ? `${styles.viewer} ${className}`
+    : styles.viewer;
+
+  return (
+    <div className={mergedClassName} style={style}>
+      <div
+        ref={containerRef}
+        className={styles.canvas}
+        aria-label={node.caption}
+      />
+      {errorMessage ? (
+        <div className={styles.overlay} role="alert">
+          <div className={styles.panel}>
+            <p className={styles.eyebrow}>Panorama load issue</p>
+            <p className={styles.message}>{errorMessage}</p>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
