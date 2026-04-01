@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VR360 Embed Demo</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #e0f2fe;
+        --panel: rgba(255, 255, 255, 0.82);
+        --panel-border: rgba(148, 163, 184, 0.35);
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #0ea5e9;
+        --accent-strong: #0284c7;
+        --frame: #020617;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Segoe UI", sans-serif;
+        background:
+          radial-gradient(circle at top, rgba(14, 165, 233, 0.22), transparent 34%),
+          linear-gradient(180deg, #f8fafc 0%, var(--bg) 54%, #eff6ff 100%);
+        color: var(--text);
+      }
+
+      .page {
+        width: min(1200px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 32px 0 40px;
+      }
+
+      .layout {
+        display: grid;
+        gap: 24px;
+      }
+
+      @media (min-width: 960px) {
+        .layout {
+          grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+          align-items: start;
+        }
+      }
+
+      .panel {
+        border: 1px solid var(--panel-border);
+        border-radius: 28px;
+        background: var(--panel);
+        box-shadow: 0 24px 80px rgba(15, 23, 42, 0.12);
+        backdrop-filter: blur(16px);
+      }
+
+      .sidebar {
+        padding: 24px;
+      }
+
+      .eyebrow {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--accent-strong);
+      }
+
+      h1 {
+        margin: 12px 0 0;
+        font-size: clamp(2rem, 3vw, 3rem);
+        line-height: 1;
+      }
+
+      .copy {
+        margin-top: 16px;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+
+      .actions {
+        display: grid;
+        gap: 10px;
+        margin-top: 24px;
+      }
+
+      .node-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        padding: 11px 16px;
+        font: inherit;
+        font-weight: 700;
+        color: var(--text);
+        background: #e2e8f0;
+        cursor: pointer;
+        transition: transform 120ms ease, background-color 120ms ease, color 120ms ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+      }
+
+      button.active,
+      .primary {
+        color: white;
+        background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+      }
+
+      .meta {
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid rgba(148, 163, 184, 0.35);
+      }
+
+      .meta p {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      code,
+      textarea {
+        font-family: "SFMono-Regular", "Cascadia Code", Consolas, monospace;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 148px;
+        padding: 14px;
+        border: 1px solid rgba(148, 163, 184, 0.45);
+        border-radius: 18px;
+        resize: vertical;
+        background: rgba(248, 250, 252, 0.92);
+        color: var(--text);
+      }
+
+      .viewer-shell {
+        padding: 14px;
+      }
+
+      .frame-wrap {
+        overflow: hidden;
+        border-radius: 24px;
+        background: var(--frame);
+        min-height: 720px;
+      }
+
+      iframe {
+        display: block;
+        width: 100%;
+        height: 720px;
+        border: 0;
+        background: var(--frame);
+      }
+
+      .footer {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <div class="layout">
+        <section class="panel sidebar">
+          <p class="eyebrow">Embed Sandbox</p>
+          <h1>VR360 iframe demo</h1>
+          <p class="copy">
+            This page loads the embeddable panorama viewer from the current app
+            origin. Use it to test the copied iframe snippet before placing it
+            on another website.
+          </p>
+
+          <div class="actions">
+            <div class="node-list" id="node-list">
+              <button type="button" data-node="p01" class="active">p01</button>
+              <button type="button" data-node="p02">p02</button>
+              <button type="button" data-node="p03">p03</button>
+            </div>
+            <button type="button" class="primary" id="copy-button">
+              Copy current iframe
+            </button>
+          </div>
+
+          <div class="meta">
+            <p>Current iframe markup</p>
+            <textarea id="markup" spellcheck="false" readonly></textarea>
+            <p id="status">Ready.</p>
+            <p>
+              Open this file at
+              <code>/embed-demo.html</code>
+              while the Next app is running.
+            </p>
+          </div>
+        </section>
+
+        <section class="panel viewer-shell">
+          <div class="frame-wrap">
+            <iframe
+              id="preview"
+              title="VR360 embed preview"
+              loading="lazy"
+              allowfullscreen
+            ></iframe>
+          </div>
+          <p class="footer">
+            Preview source: <code id="preview-url"></code>
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const preview = document.getElementById("preview");
+      const previewUrlLabel = document.getElementById("preview-url");
+      const markup = document.getElementById("markup");
+      const status = document.getElementById("status");
+      const nodeButtons = Array.from(document.querySelectorAll("[data-node]"));
+      const copyButton = document.getElementById("copy-button");
+      let currentNode = "p01";
+
+      function createEmbedUrl(nodeId) {
+        const url = new URL("/", window.location.origin);
+        url.searchParams.set("embed", "1");
+        url.searchParams.set("node", nodeId);
+        return url.toString();
+      }
+
+      function createMarkup(nodeId) {
+        return `<iframe src="${createEmbedUrl(nodeId)}" title="VR360 ${nodeId}" width="100%" height="640" style="border:0;" loading="lazy" allowfullscreen></iframe>`;
+      }
+
+      function render(nodeId) {
+        currentNode = nodeId;
+        const url = createEmbedUrl(nodeId);
+        preview.src = url;
+        previewUrlLabel.textContent = url;
+        markup.value = createMarkup(nodeId);
+        status.textContent = `Previewing ${nodeId}.`;
+
+        nodeButtons.forEach((button) => {
+          button.classList.toggle("active", button.dataset.node === nodeId);
+        });
+      }
+
+      async function copyCurrentMarkup() {
+        try {
+          await navigator.clipboard.writeText(markup.value);
+          status.textContent = `Copied iframe for ${currentNode}.`;
+        } catch (error) {
+          markup.focus();
+          markup.select();
+          status.textContent = "Clipboard blocked. The iframe markup is selected for manual copy.";
+        }
+      }
+
+      nodeButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          render(button.dataset.node);
+        });
+      });
+
+      copyButton.addEventListener("click", copyCurrentMarkup);
+      render(currentNode);
+    </script>
+  </body>
+</html>
