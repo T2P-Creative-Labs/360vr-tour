@@ -3,6 +3,7 @@ import { AutorotatePlugin } from "@photo-sphere-viewer/autorotate-plugin";
 import {
   EquirectangularTilesAdapter,
 } from "@photo-sphere-viewer/equirectangular-tiles-adapter";
+import { GalleryPlugin } from "@photo-sphere-viewer/gallery-plugin";
 import { MarkersPlugin } from "@photo-sphere-viewer/markers-plugin";
 import type { PanoramaNode } from "@/features/tour/types";
 import { getIntroViewerOptions } from "./panoramaIntro";
@@ -38,6 +39,14 @@ export function createPanoramaViewer({
         autostartDelay: 0,
         autostartOnIdle: false,
         autorotatePitch: 0,
+      }),
+      GalleryPlugin.withConfig({
+        hideOnClick: false,
+        visibleOnLoad: true,
+        thumbnailSize: {
+          width: 220,
+          height: 124,
+        },
       }),
       MarkersPlugin.withConfig({
         clickEventOnMarker: true,

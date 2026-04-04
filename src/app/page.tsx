@@ -25,7 +25,12 @@ export default async function Home({ searchParams }: HomeProps) {
   if (isEmbed) {
     return initialNode ? (
       <main className="h-screen bg-slate-950">
-        <PanoramaViewer node={initialNode} className="h-screen min-h-screen" style={{ height: "100vh" }} />
+        <PanoramaViewer
+          node={initialNode}
+          galleryNodes={panoramaNodes}
+          className="h-screen min-h-screen"
+          style={{ height: "100vh" }}
+        />
       </main>
     ) : (
       <main className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-50">
@@ -39,7 +44,7 @@ export default async function Home({ searchParams }: HomeProps) {
       <section className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-6 py-8 lg:px-10 lg:py-10">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
           <div className="flex flex-col gap-6">
-            <div className="rounded-[2rem] bg-white/80 p-6 shadow-[0_30px_90px_rgba(15,23,42,0.12)] backdrop-blur">
+            <div className="rounded-4xl bg-white/80 p-6 shadow-[0_30px_90px_rgba(15,23,42,0.12)] backdrop-blur">
               <p className="text-sm font-medium uppercase tracking-[0.28em] text-sky-700">
                 VR360 Tour Seed
               </p>
@@ -72,15 +77,16 @@ export default async function Home({ searchParams }: HomeProps) {
             </div>
           </div>
 
-          <div className="min-h-[32rem] rounded-[2rem] border border-white/60 bg-white/50 p-3 shadow-[0_30px_90px_rgba(15,23,42,0.12)] backdrop-blur">
+          <div className="min-h-128 rounded-4xl border border-white/60 bg-white/50 p-3 shadow-[0_30px_90px_rgba(15,23,42,0.12)] backdrop-blur">
             {initialNode ? (
               <PanoramaViewer
                 node={initialNode}
-                className="min-h-[30rem]"
+                galleryNodes={panoramaNodes}
+                className="min-h-120"
                 style={{ height: "min(72vh, 52rem)" }}
               />
             ) : (
-              <div className="flex h-full min-h-[30rem] items-center justify-center rounded-[1.4rem] bg-slate-950 text-slate-50">
+              <div className="flex h-full min-h-120 items-center justify-center rounded-[1.4rem] bg-slate-950 text-slate-50">
                 Initial panorama node is missing.
               </div>
             )}

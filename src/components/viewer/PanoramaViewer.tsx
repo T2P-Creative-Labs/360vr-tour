@@ -8,12 +8,13 @@ import {
   type CSSProperties,
 } from "react";
 import { Viewer as PhotoSphereViewer } from "@photo-sphere-viewer/core";
-import type { PanoramaNode } from "@/features/tour/types";
+import type { PanoramaNode, PanoramaNodeId } from "@/features/tour/types";
 import {
   logPrefix,
   preflightPanoramaAssets,
   stringifyError,
 } from "./panoramaDiagnostics";
+import { syncGallery } from "./panoramaGallery";
 import { runIntroAnimation } from "./panoramaIntro";
 import { getPanoramaKey, getRetinaMinLevelWidth, toTilesPanorama } from "./panoramaTiles";
 import {
@@ -25,6 +26,7 @@ import styles from "./PanoramaViewer.module.css";
 
 type PanoramaViewerProps = {
   node: PanoramaNode;
+  galleryNodes?: PanoramaNode[];
   className?: string;
   style?: CSSProperties;
   defaultZoomLevel?: number;
@@ -36,12 +38,14 @@ const LOAD_TIMEOUT_MS = 12000;
 
 export function PanoramaViewer({
   node,
+  galleryNodes,
   className,
   style,
   defaultZoomLevel = 50,
   onReady,
   onLoadError,
 }: PanoramaViewerProps) {
+  const availableNodes = galleryNodes?.length ? galleryNodes : [node];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<PhotoSphereViewer | null>(null);
   const currentPanoramaKeyRef = useRef<string | null>(null);
@@ -50,7 +54,12 @@ export function PanoramaViewer({
   const introCompletedRef = useRef(false);
   const introAnimationRef = useRef<ReturnType<typeof runIntroAnimation> | null>(null);
   const loadAttemptRef = useRef(0);
+  const [activeNode, setActiveNode] = useState(node);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveNode(node);
+  }, [node]);
 
   const clearLoadTimeout = useEffectEvent(() => {
     if (loadTimeoutRef.current !== null) {
@@ -80,21 +89,35 @@ export function PanoramaViewer({
   });
 
   const handleReady = useEffectEvent((viewer: PhotoSphereViewer) => {
-    console.info(logPrefix(node.id), "viewer ready");
+    console.info(logPrefix(activeNode.id), "viewer ready");
     onReady?.(viewer);
   });
 
   const handleLoadError = useEffectEvent((error: unknown) => {
     clearLoadTimeout();
     setErrorMessage(
-      `Could not load panorama ${node.id}. ${stringifyError(error)}`,
+      `Could not load panorama ${activeNode.id}. ${stringifyError(error)}`,
     );
-    console.error(logPrefix(node.id), "load error", error);
+    console.error(logPrefix(activeNode.id), "load error", error);
     onLoadError?.(error);
   });
 
+  const handleGallerySelect = useEffectEvent((nodeId: PanoramaNodeId) => {
+    const nextNode = availableNodes.find((candidate) => candidate.id === nodeId);
+
+    if (!nextNode || nextNode.id === activeNode.id) {
+      return;
+    }
+
+    setActiveNode(nextNode);
+  });
+
+  const syncViewerGallery = useEffectEvent((viewer: PhotoSphereViewer) => {
+    syncGallery(viewer, availableNodes, activeNode.id, handleGallerySelect);
+  });
+
   const loadNode = useEffectEvent(async (viewer: PhotoSphereViewer) => {
-    const nextPanoramaKey = getPanoramaKey(node);
+    const nextPanoramaKey = getPanoramaKey(activeNode);
 
     if (
       currentPanoramaKeyRef.current === nextPanoramaKey ||
@@ -115,24 +138,25 @@ export function PanoramaViewer({
       }
 
       setErrorMessage(
-        `Panorama ${node.id} is taking too long to load. Verify tile metadata and generated files under /public/tour/${node.id}/tiles.`,
+        `Panorama ${activeNode.id} is taking too long to load. Verify tile metadata and generated files under /public/tour/${activeNode.id}/tiles.`,
       );
     }, LOAD_TIMEOUT_MS);
 
     try {
-      await preflightPanoramaAssets(node);
+      await preflightPanoramaAssets(activeNode);
 
-      const panoramaConfig = toTilesPanorama(node.panorama);
+      const panoramaConfig = toTilesPanorama(activeNode.panorama);
 
       await viewer.setPanorama(panoramaConfig, {
-        caption: node.caption,
+        caption: activeNode.caption,
         showLoader: false,
       });
       if (loadAttemptRef.current !== attemptId) {
         return;
       }
 
-      syncMarkers(viewer, node);
+      syncMarkers(viewer, activeNode);
+      syncViewerGallery(viewer);
       if (!introCompletedRef.current) {
         startIntro(viewer);
       }
@@ -140,7 +164,7 @@ export function PanoramaViewer({
       loadingPanoramaKeyRef.current = null;
       setErrorMessage(null);
       currentPanoramaKeyRef.current = nextPanoramaKey;
-      console.info(logPrefix(node.id), "setPanorama resolved");
+      console.info(logPrefix(activeNode.id), "setPanorama resolved");
     } catch (error) {
       loadingPanoramaKeyRef.current = null;
       handleLoadError(error);
@@ -165,6 +189,7 @@ export function PanoramaViewer({
     });
 
     viewerRef.current = viewer;
+    syncViewerGallery(viewer);
     handleReady(viewer);
     void loadNode(viewer);
 
@@ -180,18 +205,23 @@ export function PanoramaViewer({
 
   useEffect(() => {
     const viewer = viewerRef.current;
-    const nextPanoramaKey = getPanoramaKey(node);
+    const nextPanoramaKey = getPanoramaKey(activeNode);
 
     if (
       !viewer ||
       currentPanoramaKeyRef.current === nextPanoramaKey ||
       loadingPanoramaKeyRef.current === nextPanoramaKey
     ) {
+      if (viewer) {
+        syncViewerGallery(viewer);
+      }
+
       return;
     }
 
+    syncViewerGallery(viewer);
     void loadNode(viewer);
-  }, [node]);
+  }, [activeNode]);
 
   const mergedClassName = className
     ? `${styles.viewer} ${className}`
@@ -202,7 +232,7 @@ export function PanoramaViewer({
       <div
         ref={containerRef}
         className={styles.canvas}
-        aria-label={node.caption}
+        aria-label={activeNode.caption}
       />
       {errorMessage ? (
         <div className={styles.overlay} role="alert">
