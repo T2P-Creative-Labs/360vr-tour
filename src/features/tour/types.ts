@@ -44,6 +44,16 @@ export type StaticMapPoint = {
 export type PlanPoint = {
   coordinates: GpsCoordinates;
   tooltip?: string;
+  size?: number;
+  image?: string;
+  color?: string;
+  borderSize?: number;
+  borderColor?: string;
+  hoverSize?: number;
+  hoverImage?: string;
+  hoverColor?: string;
+  hoverBorderSize?: number;
+  hoverBorderColor?: string;
 };
 
 export type TourMarker = {

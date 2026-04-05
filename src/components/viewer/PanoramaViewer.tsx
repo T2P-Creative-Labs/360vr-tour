@@ -20,6 +20,7 @@ import { getPanoramaKey, getRetinaMinLevelWidth, toTilesPanorama } from "./panor
 import {
   createPanoramaViewer,
   getAutorotatePlugin,
+  syncPlan,
   syncMarkers,
 } from "./panoramaViewerRuntime";
 import styles from "./PanoramaViewer.module.css";
@@ -155,6 +156,7 @@ export function PanoramaViewer({
         return;
       }
 
+      syncPlan(viewer, activeNode);
       syncMarkers(viewer, activeNode);
       syncViewerGallery(viewer);
       if (!introCompletedRef.current) {
@@ -173,17 +175,22 @@ export function PanoramaViewer({
 
   useEffect(() => {
     const container = containerRef.current;
+    let isDisposed = false;
+    let createdViewer: PhotoSphereViewer | null = null;
 
     if (!container) {
       return;
     }
 
-    const viewer = createPanoramaViewer({
+    void createPanoramaViewer({
       container,
       nodeId: node.id,
+      planCoordinates: node.plan.coordinates,
       onIntroClick: (pitch, yaw) => {
-        if (!introCompletedRef.current) {
-          startIntro(viewer, pitch, yaw);
+        const activeViewer = viewerRef.current;
+
+        if (activeViewer && !introCompletedRef.current) {
+          startIntro(activeViewer, pitch, yaw);
         }
       },
       onReplayIntro: (viewerInstance) => {
@@ -193,20 +200,27 @@ export function PanoramaViewer({
 
         startIntro(viewerInstance);
       },
+    }).then((viewer) => {
+      if (isDisposed) {
+        viewer.destroy();
+        return;
+      }
+
+      createdViewer = viewer;
+      viewerRef.current = viewer;
+      syncViewerGallery(viewer);
+      handleReady(viewer);
+      void loadNode(viewer);
     });
 
-    viewerRef.current = viewer;
-    syncViewerGallery(viewer);
-    handleReady(viewer);
-    void loadNode(viewer);
-
     return () => {
+      isDisposed = true;
       viewerRef.current = null;
       currentPanoramaKeyRef.current = null;
       loadingPanoramaKeyRef.current = null;
       introAnimationRef.current?.cancel();
       clearLoadTimeout();
-      viewer.destroy();
+      createdViewer?.destroy();
     };
   }, [defaultZoomLevel]);
 

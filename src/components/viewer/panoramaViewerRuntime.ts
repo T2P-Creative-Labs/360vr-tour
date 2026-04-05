@@ -8,6 +8,7 @@ import {
 } from "@photo-sphere-viewer/equirectangular-tiles-adapter";
 import { GalleryPlugin } from "@photo-sphere-viewer/gallery-plugin";
 import { MarkersPlugin } from "@photo-sphere-viewer/markers-plugin";
+import type { PlanPlugin } from "@photo-sphere-viewer/plan-plugin";
 import type { PanoramaNode } from "@/features/tour/types";
 import { getIntroViewerOptions } from "./panoramaIntro";
 import { getViewerMarkers } from "./panoramaMarkers";
@@ -30,7 +31,8 @@ function getNavbarButtons(
   return [
     "zoom",
     "move",
-    "gallery",
+    "autorotate",
+    // "gallery",
     {
       id: REPLAY_INTRO_BUTTON_ID,
       title: "Replay intro",
@@ -46,14 +48,17 @@ function getNavbarButtons(
 export function createPanoramaViewer({
   container,
   nodeId,
+  planCoordinates,
   onIntroClick,
   onReplayIntro,
 }: {
   container: HTMLElement;
   nodeId: string;
+  planCoordinates: PanoramaNode["plan"]["coordinates"];
   onIntroClick: (pitch: number, yaw: number) => void;
   onReplayIntro: (viewer: PhotoSphereViewer) => void;
 }) {
+  return loadPlanPlugin().then(({ PlanPlugin }) => {
   const viewer = new PhotoSphereViewer({
     container,
     adapter: [
@@ -87,6 +92,18 @@ export function createPanoramaViewer({
         clickEventOnMarker: true,
         defaultHoverScale: true,
       }),
+      PlanPlugin.withConfig({
+        coordinates: planCoordinates,
+        defaultZoom: 19,
+        bearing: "0deg",
+        size: {
+          width: "280px",
+          height: "220px",
+        },
+        position: ["bottom", "left"],
+        visibleOnLoad: false,
+        minimizeOnHotspotClick: true,
+      }),
     ],
   });
 
@@ -96,10 +113,19 @@ export function createPanoramaViewer({
   });
 
   return viewer;
+  });
+}
+
+function loadPlanPlugin() {
+  return import("@photo-sphere-viewer/plan-plugin");
 }
 
 export function getAutorotatePlugin(viewer: PhotoSphereViewer) {
   return viewer.getPlugin<AutorotatePlugin>(AutorotatePlugin) ?? null;
+}
+
+export function getPlanPlugin(viewer: PhotoSphereViewer) {
+  return viewer.getPlugin<PlanPlugin>("plan") ?? null;
 }
 
 export function syncMarkers(viewer: PhotoSphereViewer, node: PanoramaNode) {
@@ -113,6 +139,17 @@ export function syncMarkers(viewer: PhotoSphereViewer, node: PanoramaNode) {
 
   markersPlugin.setMarkers(markers);
   markersPlugin.showAllMarkers();
+}
+
+export function syncPlan(viewer: PhotoSphereViewer, node: PanoramaNode) {
+  const planPlugin = getPlanPlugin(viewer);
+
+  if (!planPlugin) {
+    return;
+  }
+
+  planPlugin.setCoordinates(node.plan.coordinates);
+  planPlugin.setActiveHotspot(null);
 }
 
 function attachViewerDebugListeners(viewer: PhotoSphereViewer, nodeId: string) {

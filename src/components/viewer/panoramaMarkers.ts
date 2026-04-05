@@ -57,7 +57,11 @@ function toViewerMarker(marker: TourMarker): MarkerConfig {
     scale: {
       zoom: [0.75, 1.2],
     },
-    data: marker.data,
+    data: {
+      ...marker.data,
+      ...(marker.map ? { map: marker.map } : {}),
+      ...(marker.plan ? { plan: marker.plan } : {}),
+    },
   };
 }
 
