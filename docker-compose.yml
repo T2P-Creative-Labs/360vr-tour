@@ -9,7 +9,7 @@ services:
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
     ports:
-      - "3000:3000"
+      - "${PORT:-3020}:3000"
     # volumes:
     #   - .:/app
     #   - node_modules:/app/node_modules
