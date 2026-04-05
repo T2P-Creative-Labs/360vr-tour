@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "generate:tiles": "node scripts/generate-tiles.mjs"
+    "generate:tiles": "node scripts/generate-tiles.mjs",
+    "generate:tiles:range": "node scripts/generate-tiles-range.mjs"
   },
   "dependencies": {
     "@photo-sphere-viewer/autorotate-plugin": "^5.14.1",

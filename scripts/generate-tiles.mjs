@@ -1,5 +1,4 @@
 import path from "node:path";
-import os from "node:os";
 import fs from "fs-extra";
 import sharp from "sharp";
 
@@ -7,6 +6,7 @@ const DEFAULT_TILE_SIZE = 512;
 const DEFAULT_LEVELS = [512, 1024, 2048, 4096, 8192];
 const DEFAULT_QUALITY = 90;
 const DEFAULT_BASE_WIDTH = 2048;
+const DEFAULT_THUMB_WIDTH = 640;
 
 function printUsage() {
   console.log(`
@@ -22,12 +22,14 @@ Options:
   --levels <list>      Comma-separated widths, e.g. 512,1024,2048,4096,8192
   --quality <n>        JPEG quality 1-100 (default: ${DEFAULT_QUALITY})
   --base-width <n>     Width of generated base.jpg (default: ${DEFAULT_BASE_WIDTH})
+  --thumb-width <n>    Width of generated thumb.jpg (default: ${DEFAULT_THUMB_WIDTH})
   --flat-root          Also write the highest level tiles into tiles/<col>_<row>.jpg
-  --clean              Remove the output directory before generating
+  --clean              Remove generated output files before generating
   --help               Show this help
 
 Output structure:
   <output>/base.jpg
+  <output>/thumb.jpg
   <output>/tiles/<col>_<row>.jpg                highest level, optional
   <output>/tiles/<level>/<col>_<row>.jpg        multi-resolution pyramid
 `);
@@ -49,6 +51,7 @@ function parseArgs(argv) {
     levels: DEFAULT_LEVELS,
     quality: DEFAULT_QUALITY,
     baseWidth: DEFAULT_BASE_WIDTH,
+    thumbWidth: DEFAULT_THUMB_WIDTH,
     flatRoot: false,
     clean: false,
   };
@@ -82,6 +85,10 @@ function parseArgs(argv) {
         break;
       case "--base-width":
         options.baseWidth = parseNumber(argv[index + 1], "--base-width");
+        index += 1;
+        break;
+      case "--thumb-width":
+        options.thumbWidth = parseNumber(argv[index + 1], "--thumb-width");
         index += 1;
         break;
       case "--flat-root":
@@ -143,32 +150,12 @@ async function resolveInputImage(inputPath) {
   );
 }
 
-function isPathInside(childPath, parentPath) {
-  const relativePath = path.relative(parentPath, childPath);
-
-  return relativePath !== "" && !relativePath.startsWith("..") && !path.isAbsolute(relativePath);
-}
-
-async function preserveSourceIfNeeded(inputImagePath, outputDir, clean) {
-  if (!clean) {
-    return { inputImagePath, cleanup: async () => {} };
-  }
-
-  if (inputImagePath !== outputDir && !isPathInside(inputImagePath, outputDir)) {
-    return { inputImagePath, cleanup: async () => {} };
-  }
-
-  const temporaryDir = await fs.mkdtemp(path.join(os.tmpdir(), "rox-tiles-"));
-  const preservedInputPath = path.join(temporaryDir, path.basename(inputImagePath));
-
-  await fs.copyFile(inputImagePath, preservedInputPath);
-
-  return {
-    inputImagePath: preservedInputPath,
-    cleanup: async () => {
-      await fs.remove(temporaryDir);
-    },
-  };
+async function cleanGeneratedOutput(outputDir) {
+  await Promise.all([
+    fs.remove(path.join(outputDir, "base.jpg")),
+    fs.remove(path.join(outputDir, "thumb.jpg")),
+    fs.remove(path.join(outputDir, "tiles")),
+  ]);
 }
 
 async function writeBaseImage(inputPath, outputDir, baseWidth, quality) {
@@ -179,6 +166,16 @@ async function writeBaseImage(inputPath, outputDir, baseWidth, quality) {
     .resize(baseWidth, baseHeight, { fit: "fill" })
     .jpeg({ quality })
     .toFile(basePath);
+}
+
+async function writeThumbImage(inputPath, outputDir, thumbWidth, quality) {
+  const thumbHeight = Math.round(thumbWidth / 2);
+  const thumbPath = path.join(outputDir, "thumb.jpg");
+
+  await sharp(inputPath)
+    .resize(thumbWidth, thumbHeight, { fit: "fill" })
+    .jpeg({ quality })
+    .toFile(thumbPath);
 }
 
 async function writeTilesForLevel({
@@ -229,6 +226,7 @@ async function generateTiles({
   levels,
   quality,
   baseWidth,
+  thumbWidth,
   flatRoot,
   clean,
 }) {
@@ -241,59 +239,52 @@ async function generateTiles({
   }
 
   const resolvedInputPath = await resolveInputImage(inputPath);
-  const { inputImagePath, cleanup } = await preserveSourceIfNeeded(
-    resolvedInputPath,
-    outputDir,
-    clean,
-  );
+  const inputImagePath = resolvedInputPath;
 
-  try {
-    if (clean) {
-      await fs.remove(outputDir);
-    }
-
-    await fs.ensureDir(tilesDir);
-
-    const metadata = await sharp(inputImagePath).metadata();
-
-    if (!metadata.width || !metadata.height) {
-      throw new Error("Unable to read input image dimensions.");
-    }
-
-    const aspectRatio = metadata.width / metadata.height;
-
-    if (Math.abs(aspectRatio - 2) > 0.02) {
-      console.warn(
-        `Warning: expected a 2:1 panorama but got ${metadata.width}x${metadata.height}.`,
-      );
-    }
-
-    const uniqueLevels = [...new Set(levels)].filter((level) => level > 0);
-
-    if (uniqueLevels.length === 0) {
-      throw new Error("At least one tile level must be provided.");
-    }
-
-    await writeBaseImage(inputImagePath, outputDir, baseWidth, quality);
-
-    const highestLevel = uniqueLevels[uniqueLevels.length - 1];
-
-    for (const level of uniqueLevels) {
-      await writeTilesForLevel({
-        inputPath: inputImagePath,
-        tilesDir,
-        level,
-        tileSize,
-        quality,
-        flatRoot,
-        isHighestLevel: level === highestLevel,
-      });
-    }
-
-    console.log(`Done. Output written to ${outputDir}`);
-  } finally {
-    await cleanup();
+  if (clean) {
+    await cleanGeneratedOutput(outputDir);
   }
+
+  await fs.ensureDir(tilesDir);
+
+  const metadata = await sharp(inputImagePath).metadata();
+
+  if (!metadata.width || !metadata.height) {
+    throw new Error("Unable to read input image dimensions.");
+  }
+
+  const aspectRatio = metadata.width / metadata.height;
+
+  if (Math.abs(aspectRatio - 2) > 0.02) {
+    console.warn(
+      `Warning: expected a 2:1 panorama but got ${metadata.width}x${metadata.height}.`,
+    );
+  }
+
+  const uniqueLevels = [...new Set(levels)].filter((level) => level > 0);
+
+  if (uniqueLevels.length === 0) {
+    throw new Error("At least one tile level must be provided.");
+  }
+
+  await writeBaseImage(inputImagePath, outputDir, baseWidth, quality);
+  await writeThumbImage(inputImagePath, outputDir, thumbWidth, quality);
+
+  const highestLevel = uniqueLevels[uniqueLevels.length - 1];
+
+  for (const level of uniqueLevels) {
+    await writeTilesForLevel({
+      inputPath: inputImagePath,
+      tilesDir,
+      level,
+      tileSize,
+      quality,
+      flatRoot,
+      isHighestLevel: level === highestLevel,
+    });
+  }
+
+  console.log(`Done. Output written to ${outputDir}`);
 }
 
 async function main() {
