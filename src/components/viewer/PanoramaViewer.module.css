@@ -16,6 +16,7 @@
 }
 
 .viewer :global(.psv-gallery) {
+  --psv-gallery-breakpoint: 0px;
   top: 8.125rem;
   right: 0;
   bottom: 5rem;
@@ -227,6 +228,7 @@
 @media (hover: none) {
   .viewer :global(.psv-gallery),
   .viewer :global(.psv-gallery.psv-gallery--open:hover) {
+    --psv-gallery-breakpoint: 500px;
     top: 1rem;
     right: 0.75rem;
     bottom: 1rem;
