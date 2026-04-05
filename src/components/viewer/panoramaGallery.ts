@@ -8,6 +8,7 @@ import { toTilesPanorama } from "./panoramaTiles";
 
 const GALLERY_ITEM_ATTRIBUTE = "data-psv-gallery-item";
 const ACTIVE_GALLERY_ITEM_CLASS = "psv-gallery-item--active";
+const GALLERY_ITEM_SELECTOR = ".psv-gallery-item";
 const GALLERY_CONTAINER_SELECTOR = ".psv-gallery-container";
 
 export function getGalleryPlugin(viewer: PhotoSphereViewer) {
@@ -68,11 +69,12 @@ export function syncGalleryActiveItem(
 }
 
 export function installGalleryInteractionFix(viewer: PhotoSphereViewer) {
+  const gallery = getGalleryPlugin(viewer);
   const galleryContainer = viewer.container.querySelector<HTMLElement>(
     GALLERY_CONTAINER_SELECTOR,
   );
 
-  if (!galleryContainer) {
+  if (!gallery || !galleryContainer) {
     return () => {};
   }
 
@@ -103,7 +105,20 @@ export function installGalleryInteractionFix(viewer: PhotoSphereViewer) {
     event.stopPropagation();
   };
 
+  const keepGalleryOpenOnSelection = (event: MouseEvent) => {
+    const galleryItem = (event.target as Element | null)?.closest(
+      GALLERY_ITEM_SELECTOR,
+    );
+
+    if (!galleryItem) {
+      return;
+    }
+
+    gallery.show();
+  };
+
   galleryContainer.addEventListener("wheel", stopWheelPropagation);
+  galleryContainer.addEventListener("click", keepGalleryOpenOnSelection);
   galleryContainer.addEventListener("touchstart", suspendViewerTouchPan, {
     passive: true,
   });
@@ -115,6 +130,7 @@ export function installGalleryInteractionFix(viewer: PhotoSphereViewer) {
 
   return () => {
     galleryContainer.removeEventListener("wheel", stopWheelPropagation);
+    galleryContainer.removeEventListener("click", keepGalleryOpenOnSelection);
     galleryContainer.removeEventListener("touchstart", suspendViewerTouchPan);
     galleryContainer.removeEventListener("touchmove", suspendViewerTouchPan);
     galleryContainer.removeEventListener("touchend", resumeViewerTouchPan);
