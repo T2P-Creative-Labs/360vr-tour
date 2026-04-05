@@ -14,14 +14,11 @@ import {
   preflightPanoramaAssets,
   stringifyError,
 } from "./panoramaDiagnostics";
-import { syncGallery } from "./panoramaGallery";
 import { runIntroAnimation } from "./panoramaIntro";
-import { getPanoramaKey, getRetinaMinLevelWidth, toTilesPanorama } from "./panoramaTiles";
 import {
   createPanoramaViewer,
   getAutorotatePlugin,
-  syncPlan,
-  syncMarkers,
+  getVirtualTourPlugin,
 } from "./panoramaViewerRuntime";
 import styles from "./PanoramaViewer.module.css";
 
@@ -49,18 +46,16 @@ export function PanoramaViewer({
   const availableNodes = galleryNodes?.length ? galleryNodes : [node];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<PhotoSphereViewer | null>(null);
-  const currentPanoramaKeyRef = useRef<string | null>(null);
-  const loadingPanoramaKeyRef = useRef<string | null>(null);
+  const currentNodeIdRef = useRef<PanoramaNodeId | null>(null);
+  const loadingNodeIdRef = useRef<PanoramaNodeId | null>(null);
   const loadTimeoutRef = useRef<number | null>(null);
   const introCompletedRef = useRef(false);
   const introAnimationRef = useRef<ReturnType<typeof runIntroAnimation> | null>(null);
   const loadAttemptRef = useRef(0);
-  const [activeNode, setActiveNode] = useState(node);
+  const [activeNodeId, setActiveNodeId] = useState<PanoramaNodeId>(node.id);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    setActiveNode(node);
-  }, [node]);
+  const activeNode =
+    availableNodes.find((candidate) => candidate.id === activeNodeId) ?? node;
 
   const clearLoadTimeout = useEffectEvent(() => {
     if (loadTimeoutRef.current !== null) {
@@ -95,41 +90,31 @@ export function PanoramaViewer({
   });
 
   const handleLoadError = useEffectEvent((error: unknown) => {
+    const failedNodeId = loadingNodeIdRef.current ?? activeNode.id;
+
     clearLoadTimeout();
+    loadingNodeIdRef.current = null;
     setErrorMessage(
-      `Could not load panorama ${activeNode.id}. ${stringifyError(error)}`,
+      `Could not load panorama ${failedNodeId}. ${stringifyError(error)}`,
     );
-    console.error(logPrefix(activeNode.id), "load error", error);
+    console.error(logPrefix(failedNodeId), "load error", error);
     onLoadError?.(error);
   });
 
-  const handleGallerySelect = useEffectEvent((nodeId: PanoramaNodeId) => {
-    const nextNode = availableNodes.find((candidate) => candidate.id === nodeId);
-
-    if (!nextNode || nextNode.id === activeNode.id) {
-      return;
-    }
-
-    setActiveNode(nextNode);
+  const getNodeById = useEffectEvent((nodeId: PanoramaNodeId) => {
+    return availableNodes.find((candidate) => candidate.id === nodeId) ?? null;
   });
 
-  const syncViewerGallery = useEffectEvent((viewer: PhotoSphereViewer) => {
-    syncGallery(viewer, availableNodes, activeNode.id, handleGallerySelect);
-  });
+  const beginLoadAttempt = useEffectEvent((nodeId: PanoramaNodeId) => {
+    const nextNode = getNodeById(nodeId);
 
-  const loadNode = useEffectEvent(async (viewer: PhotoSphereViewer) => {
-    const nextPanoramaKey = getPanoramaKey(activeNode);
-
-    if (
-      currentPanoramaKeyRef.current === nextPanoramaKey ||
-      loadingPanoramaKeyRef.current === nextPanoramaKey
-    ) {
-      return;
+    if (!nextNode) {
+      return null;
     }
 
     const attemptId = loadAttemptRef.current + 1;
 
-    loadingPanoramaKeyRef.current = nextPanoramaKey;
+    loadingNodeIdRef.current = nodeId;
     loadAttemptRef.current = attemptId;
     clearLoadTimeout();
     setErrorMessage(null);
@@ -139,37 +124,74 @@ export function PanoramaViewer({
       }
 
       setErrorMessage(
-        `Panorama ${activeNode.id} is taking too long to load. Verify tile metadata and generated files under /public/tour/${activeNode.id}/tiles.`,
+        `Panorama ${nodeId} is taking too long to load. Verify tile metadata and generated files under /public/tour/${nodeId}/tiles.`,
       );
     }, LOAD_TIMEOUT_MS);
 
+    return {
+      attemptId,
+      nextNode,
+    };
+  });
+
+  const handleNodeChanged = useEffectEvent((nodeId: PanoramaNodeId) => {
+    const nextNode = getNodeById(nodeId);
+
+    if (!nextNode) {
+      return;
+    }
+
+    currentNodeIdRef.current = nodeId;
+    loadingNodeIdRef.current = null;
+    clearLoadTimeout();
+    setErrorMessage(null);
+    setActiveNodeId(nodeId);
+    console.info(logPrefix(nodeId), "virtual tour node changed");
+
+    const activeViewer = viewerRef.current;
+
+    if (activeViewer && !introCompletedRef.current) {
+      startIntro(activeViewer);
+    }
+  });
+
+  const loadNode = useEffectEvent(async (
+    viewer: PhotoSphereViewer,
+    nodeId: PanoramaNodeId,
+  ) => {
+    if (
+      currentNodeIdRef.current === nodeId ||
+      loadingNodeIdRef.current === nodeId
+    ) {
+      return;
+    }
+
+    const virtualTour = getVirtualTourPlugin(viewer);
+
+    if (!virtualTour) {
+      return;
+    }
+
+    const loadContext = beginLoadAttempt(nodeId);
+
+    if (!loadContext) {
+      return;
+    }
+
     try {
-      await preflightPanoramaAssets(activeNode);
+      await preflightPanoramaAssets(loadContext.nextNode);
 
-      const panoramaConfig = toTilesPanorama(activeNode.panorama);
-
-      await viewer.setPanorama(panoramaConfig, {
-        caption: activeNode.caption,
+      const completed = await virtualTour.setCurrentNode(nodeId, {
         showLoader: false,
       });
-      if (loadAttemptRef.current !== attemptId) {
+
+      if (!completed || loadAttemptRef.current !== loadContext.attemptId) {
         return;
       }
-
-      syncPlan(viewer, activeNode);
-      syncMarkers(viewer, activeNode);
-      syncViewerGallery(viewer);
-      if (!introCompletedRef.current) {
-        startIntro(viewer);
-      }
-      clearLoadTimeout();
-      loadingPanoramaKeyRef.current = null;
-      setErrorMessage(null);
-      currentPanoramaKeyRef.current = nextPanoramaKey;
-      console.info(logPrefix(activeNode.id), "setPanorama resolved");
     } catch (error) {
-      loadingPanoramaKeyRef.current = null;
-      handleLoadError(error);
+      if (loadAttemptRef.current === loadContext.attemptId) {
+        handleLoadError(error);
+      }
     }
   });
 
@@ -177,72 +199,85 @@ export function PanoramaViewer({
     const container = containerRef.current;
     let isDisposed = false;
     let createdViewer: PhotoSphereViewer | null = null;
+    const viewerNodes = galleryNodes?.length ? galleryNodes : [node];
+    const initialNode =
+      viewerNodes.find((candidate) => candidate.id === node.id) ??
+      viewerNodes[0];
 
-    if (!container) {
+    if (!container || !initialNode) {
       return;
     }
 
-    void createPanoramaViewer({
-      container,
-      nodeId: node.id,
-      planCoordinates: node.plan.coordinates,
-      onIntroClick: (pitch, yaw) => {
-        const activeViewer = viewerRef.current;
+    introCompletedRef.current = false;
 
-        if (activeViewer && !introCompletedRef.current) {
-          startIntro(activeViewer, pitch, yaw);
-        }
-      },
-      onReplayIntro: (viewerInstance) => {
-        if (!currentPanoramaKeyRef.current) {
-          return;
-        }
+    void (async () => {
+      const loadContext = beginLoadAttempt(initialNode.id);
 
-        startIntro(viewerInstance);
-      },
-    }).then((viewer) => {
-      if (isDisposed) {
-        viewer.destroy();
+      if (!loadContext) {
         return;
       }
 
-      createdViewer = viewer;
-      viewerRef.current = viewer;
-      syncViewerGallery(viewer);
-      handleReady(viewer);
-      void loadNode(viewer);
-    });
+      try {
+        await preflightPanoramaAssets(loadContext.nextNode);
+
+        const viewer = await createPanoramaViewer({
+          container,
+          nodes: viewerNodes,
+          startNodeId: initialNode.id,
+          onIntroClick: (pitch, yaw) => {
+            const activeViewer = viewerRef.current;
+
+            if (activeViewer && !introCompletedRef.current) {
+              startIntro(activeViewer, pitch, yaw);
+            }
+          },
+          onReplayIntro: (viewerInstance) => {
+            if (!currentNodeIdRef.current) {
+              return;
+            }
+
+            startIntro(viewerInstance);
+          },
+          onNodeChange: handleNodeChanged,
+          onPanoramaError: handleLoadError,
+        });
+
+        if (isDisposed) {
+          viewer.destroy();
+          return;
+        }
+
+        createdViewer = viewer;
+        viewerRef.current = viewer;
+        handleReady(viewer);
+      } catch (error) {
+        if (!isDisposed && loadAttemptRef.current === loadContext.attemptId) {
+          handleLoadError(error);
+        }
+      }
+    })();
 
     return () => {
       isDisposed = true;
       viewerRef.current = null;
-      currentPanoramaKeyRef.current = null;
-      loadingPanoramaKeyRef.current = null;
+      currentNodeIdRef.current = null;
+      loadingNodeIdRef.current = null;
+      introCompletedRef.current = false;
       introAnimationRef.current?.cancel();
       clearLoadTimeout();
       createdViewer?.destroy();
     };
-  }, [defaultZoomLevel]);
+  }, [defaultZoomLevel, galleryNodes, node]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
-    const nextPanoramaKey = getPanoramaKey(activeNode);
 
-    if (
-      !viewer ||
-      currentPanoramaKeyRef.current === nextPanoramaKey ||
-      loadingPanoramaKeyRef.current === nextPanoramaKey
-    ) {
-      if (viewer) {
-        syncViewerGallery(viewer);
-      }
-
+    if (!viewer) {
       return;
     }
 
-    syncViewerGallery(viewer);
-    void loadNode(viewer);
-  }, [activeNode]);
+    void loadNode(viewer, node.id);
+  }, [node.id]);
 
   const mergedClassName = className
     ? `${styles.viewer} ${className}`

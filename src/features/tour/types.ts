@@ -12,7 +12,11 @@ export type TexturePosition = {
 
 export type MarkerPosition = SphericalPosition | TexturePosition;
 
-export type GpsCoordinates = [longitude: number, latitude: number];
+export type GpsCoordinates = [
+  longitude: number,
+  latitude: number,
+  altitude?: number,
+];
 
 export type PanoramaTileSource = {
   width: number;
@@ -29,9 +33,16 @@ export type PanoramaTileLevel = {
   rows: number;
 };
 
+export type SphereCorrection = {
+  pan?: number | string;
+  tilt?: number | string;
+  roll?: number | string;
+};
+
 export type PanoramaLink = {
   nodeId: PanoramaNodeId;
-  position: MarkerPosition;
+  position?: MarkerPosition;
+  gps?: GpsCoordinates;
   tooltip?: string;
 };
 
@@ -42,7 +53,6 @@ export type StaticMapPoint = {
 };
 
 export type PlanPoint = {
-  coordinates: GpsCoordinates;
   tooltip?: string;
   size?: number;
   image?: string;
@@ -58,10 +68,16 @@ export type PlanPoint = {
 
 export type TourMarker = {
   id: string;
-  position: MarkerPosition;
+  position?: MarkerPosition;
+  gps?: GpsCoordinates;
   tooltip?: string;
   html?: string;
   image?: string;
+  size?: {
+    width: number;
+    height: number;
+  };
+  anchor?: string;
   map?: StaticMapPoint;
   plan?: PlanPoint;
   data?: Record<string, unknown>;
@@ -71,9 +87,14 @@ export type PanoramaNode = {
   id: PanoramaNodeId;
   name: string;
   caption: string;
+  description?: string;
+  thumbnail: string;
   panorama: PanoramaTileSource;
   links: PanoramaLink[];
   markers: TourMarker[];
-  map: StaticMapPoint;
-  plan: PlanPoint;
+  gps: GpsCoordinates;
+  sphereCorrection?: SphereCorrection;
+  map?: StaticMapPoint | false;
+  plan?: PlanPoint | false;
+  showInGallery?: boolean;
 };

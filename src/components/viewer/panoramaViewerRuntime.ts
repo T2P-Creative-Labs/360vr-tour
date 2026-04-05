@@ -9,10 +9,16 @@ import {
 import { GalleryPlugin } from "@photo-sphere-viewer/gallery-plugin";
 import { MarkersPlugin } from "@photo-sphere-viewer/markers-plugin";
 import type { PlanPlugin } from "@photo-sphere-viewer/plan-plugin";
+import {
+  VirtualTourPlugin,
+  type VirtualTourLink,
+  type VirtualTourNode,
+} from "@photo-sphere-viewer/virtual-tour-plugin";
 import type { PanoramaNode } from "@/features/tour/types";
 import { getIntroViewerOptions } from "./panoramaIntro";
 import { getViewerMarkers } from "./panoramaMarkers";
 import { logPrefix } from "./panoramaDiagnostics";
+import { toTilesPanorama } from "./panoramaTiles";
 
 const REPLAY_INTRO_BUTTON_ID = "replay-intro";
 
@@ -47,72 +53,102 @@ function getNavbarButtons(
 
 export function createPanoramaViewer({
   container,
-  nodeId,
-  planCoordinates,
+  nodes,
+  startNodeId,
   onIntroClick,
   onReplayIntro,
+  onNodeChange,
+  onPanoramaError,
 }: {
   container: HTMLElement;
-  nodeId: string;
-  planCoordinates: PanoramaNode["plan"]["coordinates"];
+  nodes: PanoramaNode[];
+  startNodeId: PanoramaNode["id"];
   onIntroClick: (pitch: number, yaw: number) => void;
   onReplayIntro: (viewer: PhotoSphereViewer) => void;
+  onNodeChange: (nodeId: PanoramaNode["id"]) => void;
+  onPanoramaError?: (error: unknown) => void;
 }) {
+  const initialNode =
+    nodes.find((candidate) => candidate.id === startNodeId) ?? nodes[0];
+
   return loadPlanPlugin().then(({ PlanPlugin }) => {
-  const viewer = new PhotoSphereViewer({
-    container,
-    adapter: [
-      EquirectangularTilesAdapter,
-      {
-        antialias: true,
-        baseBlur: false,
-        resolution: 256,
-        showErrorTile: true,
-      },
-    ],
-    mousewheelCtrlKey: true,
-    touchmoveTwoFingers: true,
-    navbar: getNavbarButtons(onReplayIntro),
-    ...getIntroViewerOptions(),
-    plugins: [
-      AutorotatePlugin.withConfig({
-        autostartDelay: 0,
-        autostartOnIdle: false,
-        autorotatePitch: 0,
-      }),
-      GalleryPlugin.withConfig({
-        hideOnClick: false,
-        visibleOnLoad: true,
-        thumbnailSize: {
-          width: 220,
-          height: 124,
+    const viewer = new PhotoSphereViewer({
+      container,
+      adapter: [
+        EquirectangularTilesAdapter,
+        {
+          antialias: true,
+          baseBlur: false,
+          resolution: 256,
+          showErrorTile: true,
         },
-      }),
-      MarkersPlugin.withConfig({
-        clickEventOnMarker: true,
-        defaultHoverScale: true,
-      }),
-      PlanPlugin.withConfig({
-        coordinates: planCoordinates,
-        defaultZoom: 19,
-        bearing: "0deg",
-        size: {
-          width: "280px",
-          height: "220px",
-        },
-        position: ["bottom", "left"],
-        visibleOnLoad: false,
-        minimizeOnHotspotClick: true,
-      }),
-    ],
-  });
+      ],
+      mousewheelCtrlKey: true,
+      touchmoveTwoFingers: true,
+      navbar: getNavbarButtons(onReplayIntro),
+      ...getIntroViewerOptions(),
+      plugins: [
+        AutorotatePlugin.withConfig({
+          autostartDelay: 0,
+          autostartOnIdle: false,
+          autorotatePitch: 0,
+        }),
+        GalleryPlugin.withConfig({
+          hideOnClick: false,
+          visibleOnLoad: true,
+          thumbnailSize: {
+            width: 220,
+            height: 124,
+          },
+        }),
+        MarkersPlugin.withConfig({
+          clickEventOnMarker: true,
+          defaultHoverScale: true,
+        }),
+        PlanPlugin.withConfig({
+          coordinates: initialNode?.gps,
+          defaultZoom: 19,
+          bearing: "0deg",
+          size: {
+            width: "280px",
+            height: "220px",
+          },
+          position: ["bottom", "left"],
+          visibleOnLoad: false,
+          minimizeOnHotspotClick: true,
+        }),
+        VirtualTourPlugin.withConfig({
+          dataMode: "client",
+          positionMode: "gps",
+          renderMode: "3d",
+          startNodeId,
+          preload: false,
+          transitionOptions: {
+            showLoader: false,
+            effect: "fade",
+            rotation: true,
+            speed: "20rpm",
+          },
+          nodes: nodes.map(toVirtualTourNode),
+        }),
+      ],
+    });
 
-  attachViewerDebugListeners(viewer, nodeId);
-  viewer.addEventListener("click", (event) => {
-    onIntroClick(event.data.pitch, event.data.yaw);
-  });
+    attachViewerDebugListeners(viewer, startNodeId);
+    viewer.addEventListener("click", (event) => {
+      onIntroClick(event.data.pitch, event.data.yaw);
+    });
+    viewer.addEventListener("panorama-error", (event) => {
+      onPanoramaError?.(event.error);
+    });
 
-  return viewer;
+    const virtualTour = getVirtualTourPlugin(viewer);
+
+    virtualTour?.addEventListener("node-changed", (event) => {
+      onNodeChange(event.node.id as PanoramaNode["id"]);
+    });
+
+    return viewer;
   });
 }
 
@@ -124,32 +160,70 @@ export function getAutorotatePlugin(viewer: PhotoSphereViewer) {
   return viewer.getPlugin<AutorotatePlugin>(AutorotatePlugin) ?? null;
 }
 
+export function getVirtualTourPlugin(viewer: PhotoSphereViewer) {
+  return viewer.getPlugin<VirtualTourPlugin>(VirtualTourPlugin) ?? null;
+}
+
 export function getPlanPlugin(viewer: PhotoSphereViewer) {
   return viewer.getPlugin<PlanPlugin>("plan") ?? null;
 }
 
-export function syncMarkers(viewer: PhotoSphereViewer, node: PanoramaNode) {
-  const markersPlugin = viewer.getPlugin<MarkersPlugin>(MarkersPlugin);
-
-  if (!markersPlugin) {
-    return;
-  }
-
-  const markers = getViewerMarkers(node);
-
-  markersPlugin.setMarkers(markers);
-  markersPlugin.showAllMarkers();
+function isTexturePosition(
+  position: NonNullable<PanoramaNode["links"][number]["position"]>,
+): position is Extract<NonNullable<PanoramaNode["links"][number]["position"]>, { textureX: number; textureY: number }> {
+  return "textureX" in position;
 }
 
-export function syncPlan(viewer: PhotoSphereViewer, node: PanoramaNode) {
-  const planPlugin = getPlanPlugin(viewer);
+function toVirtualTourLink(node: PanoramaNode, link: PanoramaNode["links"][number]): VirtualTourLink {
+  const virtualTourLink: VirtualTourLink = {
+    nodeId: link.nodeId,
+  };
 
-  if (!planPlugin) {
-    return;
+  if (link.position) {
+    virtualTourLink.position = isTexturePosition(link.position)
+      ? {
+          textureX: link.position.textureX,
+          textureY: link.position.textureY,
+        }
+      : {
+          yaw: link.position.yaw,
+          pitch: link.position.pitch,
+        };
   }
 
-  planPlugin.setCoordinates(node.plan.coordinates);
-  planPlugin.setActiveHotspot(null);
+  if (link.gps) {
+    virtualTourLink.gps = link.gps;
+  }
+
+  if (link.tooltip) {
+    virtualTourLink.data = {
+      tooltip: link.tooltip,
+      fromNodeId: node.id,
+    };
+  }
+
+  return virtualTourLink;
+}
+
+function toVirtualTourNode(node: PanoramaNode): VirtualTourNode {
+  return {
+    id: node.id,
+    panorama: toTilesPanorama(node.panorama),
+    name: node.name,
+    caption: node.caption,
+    description: node.description,
+    thumbnail: node.thumbnail,
+    links: node.links.map((link) => toVirtualTourLink(node, link)),
+    markers: getViewerMarkers(node),
+    gps: node.gps,
+    sphereCorrection: node.sphereCorrection,
+    map: node.map,
+    plan: node.plan,
+    showInGallery: node.showInGallery,
+    data: {
+      nodeId: node.id,
+    },
+  };
 }
 
 function attachViewerDebugListeners(viewer: PhotoSphereViewer, nodeId: string) {

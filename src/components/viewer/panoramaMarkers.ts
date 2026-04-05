@@ -1,5 +1,14 @@
 import type { MarkerConfig } from "@photo-sphere-viewer/markers-plugin";
-import type { MarkerPosition, PanoramaNode, TourMarker } from "@/features/tour/types";
+import type {
+  GpsCoordinates,
+  MarkerPosition,
+  PanoramaNode,
+  TourMarker,
+} from "@/features/tour/types";
+
+export type ViewerMarkerConfig = MarkerConfig & {
+  gps?: GpsCoordinates;
+};
 
 function isTexturePosition(position: MarkerPosition): position is Extract<MarkerPosition, { textureX: number; textureY: number }> {
   return "textureX" in position;
@@ -31,32 +40,51 @@ function getMarkerPanelContent(marker: TourMarker) {
   return `<div class="tour-marker-panel-copy">${getMarkerLabel(marker)}</div>`;
 }
 
-function toViewerMarker(marker: TourMarker): MarkerConfig {
+function getMarkerVisual(marker: TourMarker) {
+  if (marker.image) {
+    return {
+      image: marker.image,
+      size: marker.size ?? {
+        width: 32,
+        height: 32,
+      },
+    };
+  }
+
   const label = getMarkerLabel(marker);
 
   return {
-    id: marker.id,
-    position: toPluginPosition(marker.position),
     html: `<button type="button" class="tour-marker-dot" aria-label="${label}"><span class="tour-marker-dot__core"></span><span class="tour-marker-dot__label">${label}</span></button>`,
-    // html: `<div class="tour-marker-dot__pulse">abc</div>`,
-    anchor: "center center",
-    size: {
+    size: marker.size ?? {
       width: 140,
       height: 44,
     },
     className: "tour-marker",
-    // tooltip: {
-    //   content: label,
-    //   position: "top center",
-    //   trigger: "hover",
-    // },
+    scale: {
+      zoom: [0.75, 1.2] as [number, number],
+    },
+  };
+}
+
+function toViewerMarker(marker: TourMarker): ViewerMarkerConfig {
+  const markerVisual = getMarkerVisual(marker);
+  const markerPosition = marker.gps
+    ? { gps: marker.gps }
+    : {
+        position: toPluginPosition(
+          marker.position ?? { yaw: "0deg", pitch: "0deg" },
+        ),
+      };
+
+  return {
+    id: marker.id,
+    ...markerPosition,
+    ...markerVisual,
+    anchor: marker.anchor ?? "center center",
     content: getMarkerPanelContent(marker),
     hideList: true,
     visible: true,
     zIndex: 30,
-    scale: {
-      zoom: [0.75, 1.2],
-    },
     data: {
       ...marker.data,
       ...(marker.map ? { map: marker.map } : {}),
@@ -65,6 +93,6 @@ function toViewerMarker(marker: TourMarker): MarkerConfig {
   };
 }
 
-export function getViewerMarkers(node: PanoramaNode): MarkerConfig[] {
+export function getViewerMarkers(node: PanoramaNode): ViewerMarkerConfig[] {
   return node.markers.map(toViewerMarker);
 }

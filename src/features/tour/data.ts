@@ -3,6 +3,8 @@ import type {
   PanoramaNodeId,
   PanoramaTileLevel,
   PanoramaTileSource,
+  SphereCorrection,
+  TourMarker,
 } from "@/features/tour/types";
 
 const TILE_SIZE = 512;
@@ -10,6 +12,7 @@ const TILE_WIDTH = 8192;
 const TILE_COLS = 16;
 const TILE_ROWS = 8;
 const TILE_LEVEL_WIDTHS = [512, 1024, 2048, 4096, 8192] as const;
+const TOUR_TITLE = "ROX iPark Panorama Tour";
 
 function createPanoramaTileLevels(): PanoramaTileLevel[] {
   return TILE_LEVEL_WIDTHS.map((width) => ({
@@ -32,122 +35,174 @@ function createPanoramaTileSource(
   };
 }
 
+function createThumbnail(nodeId: PanoramaNodeId) {
+  return `/tour/${nodeId}/thumb.jpg`;
+}
+
+function createCaption(index: number) {
+  return `[${index}] ${TOUR_TITLE}`;
+}
+
+function createPlanTooltip(name: string) {
+  return {
+    tooltip: name,
+  };
+}
+
+function createInfoMarker(
+  id: string,
+  tooltip: string,
+  position: TourMarker["position"],
+): TourMarker {
+  return {
+    id,
+    position,
+    tooltip,
+    data: {
+      kind: "info",
+    },
+  };
+}
+
+function createNode({
+  id,
+  index,
+  name,
+  description,
+  gps,
+  links,
+  sphereCorrection,
+  map,
+  markers = [],
+}: {
+  id: PanoramaNodeId;
+  index: number;
+  name: string;
+  description: string;
+  gps: PanoramaNode["gps"];
+  links: PanoramaNode["links"];
+  sphereCorrection?: SphereCorrection;
+  map?: PanoramaNode["map"];
+  markers?: PanoramaNode["markers"];
+}): PanoramaNode {
+  return {
+    id,
+    name,
+    caption: createCaption(index),
+    description,
+    thumbnail: createThumbnail(id),
+    panorama: createPanoramaTileSource(id),
+    links,
+    markers,
+    gps,
+    sphereCorrection,
+    map,
+    plan: createPlanTooltip(name),
+    showInGallery: true,
+  };
+}
+
 export const panoramaNodes: PanoramaNode[] = [
-  {
+  createNode({
     id: "p01",
-    name: "Lobby Entrance",
-    caption: "Lobby entrance",
-    panorama: createPanoramaTileSource("p01"),
-    links: [
-      {
-        nodeId: "p02",
-        position: { textureX: 1360, textureY: 2240 },
-        tooltip: "Go to Gallery",
-      },
-    ],
+    index: 1,
+    name: "Điểm 01",
+    description: "Điểm bắt đầu của tour VR360.",
+    gps: [-80.156479, 25.666725, 3],
+    links: [{ nodeId: "p02" }],
+    sphereCorrection: { pan: "33deg" },
+    map: { x: 180, y: 280, tooltip: "Điểm 01" },
     markers: [
-      {
-        id: "p01-info",
-        position: { yaw: "0deg", pitch: "0deg" },
-        tooltip: "Vị trí 1 là số 1",
-        // html: "<div>Info</div>",
-        map: { x: 220, y: 320, tooltip: "Vị trí 1" },
-        plan: { coordinates: [106.70098, 10.77674], tooltip: "Vị trí 1" },
-        data: { kind: "info" },
-      },
+      createInfoMarker("p01-entry", "Lối vào tour", {
+        yaw: "-70deg",
+        pitch: "0deg",
+      }),
     ],
-    map: {
-      x: 180,
-      y: 280,
-      tooltip: "Lobby entrance",
-    },
-    plan: {
-      coordinates: [106.70082, 10.77668],
-      tooltip: "Lobby entrance",
-    },
-  },
-  {
+  }),
+  createNode({
     id: "p02",
-    name: "Central Gallery",
-    caption: "Central gallery",
-    panorama: createPanoramaTileSource("p02"),
-    links: [
-      {
-        nodeId: "p01",
-        position: { textureX: 5210, textureY: 2320 },
-        tooltip: "Back to Lobby",
-      },
-      {
-        nodeId: "p03",
-        position: { textureX: 2070, textureY: 2140 },
-        tooltip: "Move to Terrace",
-      },
-    ],
+    index: 2,
+    name: "Điểm 02",
+    description: "Nút điều hướng trung tâm của tour.",
+    gps: [-80.156168, 25.666623, 3],
+    links: [{ nodeId: "p03" }, { nodeId: "p01" }],
+    sphereCorrection: { pan: "42deg" },
+    map: { x: 280, y: 248, tooltip: "Điểm 02" },
     markers: [
-      {
-        id: "p02-highlight",
-        position: { textureX: 3140, textureY: 1600 },
-        tooltip: "Gallery highlight",
-        html: "<div>Hotspot</div>",
-        map: { x: 360, y: 260, tooltip: "Gallery highlight" },
-        plan: {
-          coordinates: [106.70115, 10.77683],
-          tooltip: "Gallery highlight",
-        },
-        data: { kind: "highlight" },
-      },
-      {
-        id: "p02-wayfinding",
-        position: { yaw: "110deg", pitch: "-5deg" },
-        tooltip: "Wayfinding marker",
-        map: { x: 390, y: 250, tooltip: "Wayfinding" },
-        plan: { coordinates: [106.7012, 10.77688], tooltip: "Wayfinding" },
-        data: { kind: "wayfinding" },
-      },
+      createInfoMarker("p02-center", "Không gian trung tâm", {
+        yaw: "112deg",
+        pitch: "-5deg",
+      }),
     ],
-    map: {
-      x: 340,
-      y: 240,
-      tooltip: "Central gallery",
-    },
-    plan: {
-      coordinates: [106.70104, 10.77679],
-      tooltip: "Central gallery",
-    },
-  },
-  {
+  }),
+  createNode({
     id: "p03",
-    name: "Outdoor Terrace",
-    caption: "Outdoor terrace",
-    panorama: createPanoramaTileSource("p03"),
-    links: [
-      {
-        nodeId: "p02",
-        position: { textureX: 5750, textureY: 2160 },
-        tooltip: "Return to Gallery",
-      },
-    ],
+    index: 3,
+    name: "Điểm 03",
+    description: "Điểm giao nhau kết nối sang hai hướng khác nhau.",
+    gps: [-80.155932, 25.666498, 5],
+    links: [{ nodeId: "p04" }, { nodeId: "p02" }, { nodeId: "p05" }],
+    sphereCorrection: { pan: "50deg" },
+    map: { x: 382, y: 214, tooltip: "Điểm 03" },
     markers: [
-      {
-        id: "p03-viewpoint",
-        position: { yaw: "18deg", pitch: "-8deg" },
-        tooltip: "Terrace viewpoint",
-        html: "<div>View</div>",
-        map: { x: 520, y: 180, tooltip: "Viewpoint" },
-        plan: { coordinates: [106.70138, 10.77696], tooltip: "Viewpoint" },
-        data: { kind: "viewpoint" },
-      },
+      createInfoMarker("p03-view", "Hướng nhìn mở rộng", {
+        yaw: "26deg",
+        pitch: "-9deg",
+      }),
     ],
-    map: {
-      x: 500,
-      y: 170,
-      tooltip: "Outdoor terrace",
-    },
-    plan: {
-      coordinates: [106.70131, 10.77691],
-      tooltip: "Outdoor terrace",
-    },
-  },
+  }),
+  createNode({
+    id: "p04",
+    index: 4,
+    name: "Điểm 04",
+    description: "Nhanh tour bên trái theo cấu trúc example.",
+    gps: [-80.156089, 25.666357, 3],
+    links: [{ nodeId: "p03" }, { nodeId: "p05" }],
+    sphereCorrection: { pan: "-78deg" },
+    map: { x: 474, y: 238, tooltip: "Điểm 04" },
+  }),
+  createNode({
+    id: "p05",
+    index: 5,
+    name: "Điểm 05",
+    description: "Điểm trung chuyển nối sang hai cánh tour cuối.",
+    gps: [-80.156292, 25.666446, 2],
+    links: [{ nodeId: "p06" }, { nodeId: "p03" }, { nodeId: "p04" }],
+    sphereCorrection: { pan: "170deg" },
+    map: { x: 564, y: 278, tooltip: "Điểm 05" },
+    markers: [
+      createInfoMarker("p05-highlight", "Hotspot thông tin", {
+        yaw: "184deg",
+        pitch: "-4deg",
+      }),
+    ],
+  }),
+  createNode({
+    id: "p06",
+    index: 6,
+    name: "Điểm 06",
+    description: "Điểm áp cuối trước nút kết thúc tour.",
+    gps: [-80.156465, 25.666496, 2],
+    links: [{ nodeId: "p05" }, { nodeId: "p07" }],
+    sphereCorrection: { pan: "68deg" },
+    map: { x: 654, y: 252, tooltip: "Điểm 06" },
+  }),
+  createNode({
+    id: "p07",
+    index: 7,
+    name: "Điểm 07",
+    description: "Điểm kết thúc tour hiện tại.",
+    gps: [-80.15707, 25.6665, 3],
+    links: [{ nodeId: "p06" }],
+    sphereCorrection: { pan: "65deg", tilt: "-3deg" },
+    map: { x: 760, y: 224, tooltip: "Điểm 07" },
+    markers: [
+      createInfoMarker("p07-end", "Điểm kết thúc", {
+        yaw: "96deg",
+        pitch: "-3deg",
+      }),
+    ],
+  }),
 ];
 
 export const panoramaNodesById = Object.fromEntries(

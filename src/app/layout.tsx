@@ -4,6 +4,7 @@ import "@photo-sphere-viewer/core/index.css";
 import "@photo-sphere-viewer/gallery-plugin/index.css";
 import "@photo-sphere-viewer/markers-plugin/index.css";
 import "@photo-sphere-viewer/plan-plugin/index.css";
+import "@photo-sphere-viewer/virtual-tour-plugin/index.css";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
