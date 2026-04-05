@@ -186,6 +186,13 @@ export function PanoramaViewer({
           startIntro(viewer, pitch, yaw);
         }
       },
+      onReplayIntro: (viewerInstance) => {
+        if (!currentPanoramaKeyRef.current) {
+          return;
+        }
+
+        startIntro(viewerInstance);
+      },
     });
 
     viewerRef.current = viewer;

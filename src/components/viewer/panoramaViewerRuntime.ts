@@ -1,4 +1,7 @@
-import { Viewer as PhotoSphereViewer } from "@photo-sphere-viewer/core";
+import {
+  Viewer as PhotoSphereViewer,
+  type NavbarCustomButton,
+} from "@photo-sphere-viewer/core";
 import { AutorotatePlugin } from "@photo-sphere-viewer/autorotate-plugin";
 import {
   EquirectangularTilesAdapter,
@@ -10,14 +13,46 @@ import { getIntroViewerOptions } from "./panoramaIntro";
 import { getViewerMarkers } from "./panoramaMarkers";
 import { logPrefix } from "./panoramaDiagnostics";
 
+const REPLAY_INTRO_BUTTON_ID = "replay-intro";
+
+const REPLAY_INTRO_ICON = `
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path
+      fill="currentColor"
+      d="M12 5a7 7 0 1 1-6.32 4H3l3.5-3.5L10 9H7.73A5 5 0 1 0 12 7c1.15 0 2.22.39 3.08 1.04l1.42-1.42A6.94 6.94 0 0 0 12 5Z"
+    />
+  </svg>
+`;
+
+function getNavbarButtons(
+  onReplayIntro: (viewer: PhotoSphereViewer) => void,
+): Array<string | NavbarCustomButton> {
+  return [
+    "zoom",
+    "move",
+    "gallery",
+    {
+      id: REPLAY_INTRO_BUTTON_ID,
+      title: "Replay intro",
+      className: "psv-replay-intro-button",
+      content: REPLAY_INTRO_ICON,
+      onClick: onReplayIntro,
+    },
+    "caption",
+    "fullscreen",
+  ];
+}
+
 export function createPanoramaViewer({
   container,
   nodeId,
   onIntroClick,
+  onReplayIntro,
 }: {
   container: HTMLElement;
   nodeId: string;
   onIntroClick: (pitch: number, yaw: number) => void;
+  onReplayIntro: (viewer: PhotoSphereViewer) => void;
 }) {
   const viewer = new PhotoSphereViewer({
     container,
@@ -32,7 +67,7 @@ export function createPanoramaViewer({
     ],
     mousewheelCtrlKey: true,
     touchmoveTwoFingers: true,
-    navbar: false,
+    navbar: getNavbarButtons(onReplayIntro),
     ...getIntroViewerOptions(),
     plugins: [
       AutorotatePlugin.withConfig({
