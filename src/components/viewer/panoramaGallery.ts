@@ -8,6 +8,7 @@ import { toTilesPanorama } from "./panoramaTiles";
 
 const GALLERY_ITEM_ATTRIBUTE = "data-psv-gallery-item";
 const ACTIVE_GALLERY_ITEM_CLASS = "psv-gallery-item--active";
+const GALLERY_CONTAINER_SELECTOR = ".psv-gallery-container";
 
 export function getGalleryPlugin(viewer: PhotoSphereViewer) {
   return viewer.getPlugin<GalleryPlugin>(GalleryPlugin) ?? null;
@@ -64,4 +65,60 @@ export function syncGalleryActiveItem(
       galleryItem.getAttribute(GALLERY_ITEM_ATTRIBUTE) === activeNodeId,
     );
   });
+}
+
+export function installGalleryInteractionFix(viewer: PhotoSphereViewer) {
+  const galleryContainer = viewer.container.querySelector<HTMLElement>(
+    GALLERY_CONTAINER_SELECTOR,
+  );
+
+  if (!galleryContainer) {
+    return () => {};
+  }
+
+  let restoreMousemove: boolean | null = null;
+
+  const suspendViewerTouchPan = () => {
+    if (restoreMousemove !== null) {
+      return;
+    }
+
+    restoreMousemove = viewer.config.mousemove ?? true;
+
+    if (restoreMousemove) {
+      viewer.setOptions({ mousemove: false });
+    }
+  };
+
+  const resumeViewerTouchPan = () => {
+    if (restoreMousemove === null) {
+      return;
+    }
+
+    viewer.setOptions({ mousemove: restoreMousemove });
+    restoreMousemove = null;
+  };
+
+  const stopWheelPropagation = (event: WheelEvent) => {
+    event.stopPropagation();
+  };
+
+  galleryContainer.addEventListener("wheel", stopWheelPropagation);
+  galleryContainer.addEventListener("touchstart", suspendViewerTouchPan, {
+    passive: true,
+  });
+  galleryContainer.addEventListener("touchmove", suspendViewerTouchPan, {
+    passive: true,
+  });
+  galleryContainer.addEventListener("touchend", resumeViewerTouchPan);
+  galleryContainer.addEventListener("touchcancel", resumeViewerTouchPan);
+
+  return () => {
+    galleryContainer.removeEventListener("wheel", stopWheelPropagation);
+    galleryContainer.removeEventListener("touchstart", suspendViewerTouchPan);
+    galleryContainer.removeEventListener("touchmove", suspendViewerTouchPan);
+    galleryContainer.removeEventListener("touchend", resumeViewerTouchPan);
+    galleryContainer.removeEventListener("touchcancel", resumeViewerTouchPan);
+    resumeViewerTouchPan();
+  };
 }

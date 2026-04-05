@@ -5,6 +5,10 @@ export type SphericalPosition = {
   pitch: number | string;
 };
 
+export type PanoramaInitialView = SphericalPosition & {
+  zoomLevel?: number;
+};
+
 export type TexturePosition = {
   textureX: number;
   textureY: number;
@@ -94,6 +98,7 @@ export type PanoramaNode = {
   markers: TourMarker[];
   gps: GpsCoordinates;
   sphereCorrection?: SphereCorrection;
+  initialView?: PanoramaInitialView;
   map?: StaticMapPoint | false;
   plan?: PlanPoint | false;
   showInGallery?: boolean;

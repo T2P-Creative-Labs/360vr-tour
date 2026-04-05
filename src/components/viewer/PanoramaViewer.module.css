@@ -16,7 +16,7 @@
 }
 
 .viewer :global(.psv-gallery) {
-  --psv-gallery-breakpoint: 0px;
+  --psv-gallery-breakpoint: 9999px;
   top: 8.125rem;
   right: 0;
   bottom: 5rem;
@@ -62,8 +62,11 @@
   transform-origin: 100% 50%;
   transform: rotateY(-72deg);
   transition: transform 0.8s ease;
+  -ms-overflow-style: none;
   scrollbar-width: none;
   pointer-events: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 
 .viewer :global(.psv-gallery.psv-gallery--open:hover .psv-gallery-container) {
@@ -75,31 +78,9 @@
   height: 0;
 }
 
-.viewer :global(.psv-gallery::after) {
-  content: "";
-  position: absolute;
-  right: 4px;
-  top: 5px;
-  bottom: 5px;
-  width: 8px;
-  border-radius: 10px;
-  background-color: rgba(0, 0, 0, 0.4);
-  pointer-events: none;
-}
-
+.viewer :global(.psv-gallery::after),
 .viewer :global(.psv-gallery::before) {
-  content: "";
-  position: absolute;
-  right: 4px;
-  top: 18%;
-  width: 8px;
-  height: 32%;
-  min-height: 20px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
-  pointer-events: none;
-  transition: top 0.3s ease, opacity 0.3s ease;
+  display: none;
 }
 
 .viewer :global(.psv-gallery-item) {
@@ -225,10 +206,15 @@
   display: none;
 }
 
+.viewer :global(.psv-plan.psv-plan--bottom-left),
+.viewer :global(.psv-plan.psv-plan--bottom-right) {
+  margin-bottom: 10px !important;
+}
+
 @media (hover: none) {
   .viewer :global(.psv-gallery),
   .viewer :global(.psv-gallery.psv-gallery--open:hover) {
-    --psv-gallery-breakpoint: 500px;
+    --psv-gallery-breakpoint: 9999px;
     top: 1rem;
     right: 0.75rem;
     bottom: 1rem;
@@ -238,8 +224,7 @@
   .viewer :global(.psv-gallery-container) {
     right: 0;
     transform: none;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.72) transparent;
+    scrollbar-width: none;
   }
 
   .viewer :global(.psv-gallery::after),

@@ -1,4 +1,5 @@
 import type {
+  PanoramaInitialView,
   PanoramaNode,
   PanoramaNodeId,
   PanoramaTileLevel,
@@ -72,6 +73,7 @@ function createNode({
   gps,
   links,
   sphereCorrection,
+  initialView,
   map,
   markers = [],
 }: {
@@ -82,6 +84,7 @@ function createNode({
   gps: PanoramaNode["gps"];
   links: PanoramaNode["links"];
   sphereCorrection?: SphereCorrection;
+  initialView?: PanoramaInitialView;
   map?: PanoramaNode["map"];
   markers?: PanoramaNode["markers"];
 }): PanoramaNode {
@@ -96,6 +99,7 @@ function createNode({
     markers,
     gps,
     sphereCorrection,
+    initialView,
     map,
     plan: createPlanTooltip(name),
     showInGallery: true,
@@ -109,8 +113,15 @@ export const panoramaNodes: PanoramaNode[] = [
     name: "Điểm 01",
     description: "Điểm bắt đầu của tour VR360.",
     gps: [-80.156479, 25.666725, 3],
-    links: [{ nodeId: "p02" }],
+    links: [{ 
+      nodeId: "p02",
+      position: {
+        yaw: "0deg",
+        pitch: "-18deg",
+      },
+    }],
     sphereCorrection: { pan: "33deg" },
+    initialView: { yaw: "110deg", pitch: "-10deg", zoomLevel: 30 },
     map: { x: 180, y: 280, tooltip: "Điểm 01" },
     markers: [
       createInfoMarker("p01-entry", "Lối vào tour", {
@@ -127,6 +138,7 @@ export const panoramaNodes: PanoramaNode[] = [
     gps: [-80.156168, 25.666623, 3],
     links: [{ nodeId: "p03" }, { nodeId: "p01" }],
     sphereCorrection: { pan: "42deg" },
+    initialView: { yaw: "112deg", pitch: "-5deg", zoomLevel: 30 },
     map: { x: 280, y: 248, tooltip: "Điểm 02" },
     markers: [
       createInfoMarker("p02-center", "Không gian trung tâm", {
@@ -143,6 +155,7 @@ export const panoramaNodes: PanoramaNode[] = [
     gps: [-80.155932, 25.666498, 5],
     links: [{ nodeId: "p04" }, { nodeId: "p02" }, { nodeId: "p05" }],
     sphereCorrection: { pan: "50deg" },
+    initialView: { yaw: "26deg", pitch: "-9deg", zoomLevel: 30 },
     map: { x: 382, y: 214, tooltip: "Điểm 03" },
     markers: [
       createInfoMarker("p03-view", "Hướng nhìn mở rộng", {
@@ -169,6 +182,7 @@ export const panoramaNodes: PanoramaNode[] = [
     gps: [-80.156292, 25.666446, 2],
     links: [{ nodeId: "p06" }, { nodeId: "p03" }, { nodeId: "p04" }],
     sphereCorrection: { pan: "170deg" },
+    initialView: { yaw: "184deg", pitch: "-4deg", zoomLevel: 30 },
     map: { x: 564, y: 278, tooltip: "Điểm 05" },
     markers: [
       createInfoMarker("p05-highlight", "Hotspot thông tin", {
@@ -195,6 +209,7 @@ export const panoramaNodes: PanoramaNode[] = [
     gps: [-80.15707, 25.6665, 3],
     links: [{ nodeId: "p06" }],
     sphereCorrection: { pan: "65deg", tilt: "-3deg" },
+    initialView: { yaw: "96deg", pitch: "-3deg", zoomLevel: 30 },
     map: { x: 760, y: 224, tooltip: "Điểm 07" },
     markers: [
       createInfoMarker("p07-end", "Điểm kết thúc", {

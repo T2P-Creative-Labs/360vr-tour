@@ -115,7 +115,7 @@ export function createPanoramaViewer({
           },
           position: ["bottom", "left"],
           visibleOnLoad: false,
-          minimizeOnHotspotClick: true,
+          // minimizeOnHotspotClick: true,
         }),
         VirtualTourPlugin.withConfig({
           dataMode: "client",

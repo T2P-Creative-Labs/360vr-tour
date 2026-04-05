@@ -20,6 +20,7 @@ import {
   getAutorotatePlugin,
   getVirtualTourPlugin,
 } from "./panoramaViewerRuntime";
+import { installGalleryInteractionFix } from "./panoramaGallery";
 import styles from "./PanoramaViewer.module.css";
 
 type PanoramaViewerProps = {
@@ -39,7 +40,7 @@ export function PanoramaViewer({
   galleryNodes,
   className,
   style,
-  defaultZoomLevel = 50,
+  defaultZoomLevel = 30,
   onReady,
   onLoadError,
 }: PanoramaViewerProps) {
@@ -48,6 +49,7 @@ export function PanoramaViewer({
   const viewerRef = useRef<PhotoSphereViewer | null>(null);
   const currentNodeIdRef = useRef<PanoramaNodeId | null>(null);
   const loadingNodeIdRef = useRef<PanoramaNodeId | null>(null);
+  const visitedNodeIdsRef = useRef<Set<PanoramaNodeId>>(new Set());
   const loadTimeoutRef = useRef<number | null>(null);
   const introCompletedRef = useRef(false);
   const introAnimationRef = useRef<ReturnType<typeof runIntroAnimation> | null>(null);
@@ -64,7 +66,37 @@ export function PanoramaViewer({
     }
   });
 
-  const startIntro = useEffectEvent((viewer: PhotoSphereViewer, targetPitch = 0, targetYaw = 0) => {
+  const getNodeById = useEffectEvent((nodeId: PanoramaNodeId) => {
+    return availableNodes.find((candidate) => candidate.id === nodeId) ?? null;
+  });
+
+  const getNodeInitialView = useEffectEvent((
+    viewer: PhotoSphereViewer,
+    nodeId: PanoramaNodeId,
+  ) => {
+    const nextNode = getNodeById(nodeId);
+
+    if (!nextNode?.initialView) {
+      return null;
+    }
+
+    const position = viewer.dataHelper.cleanPosition({
+      yaw: nextNode.initialView.yaw,
+      pitch: nextNode.initialView.pitch,
+    });
+
+    return {
+      position,
+      zoomLevel: nextNode.initialView.zoomLevel ?? defaultZoomLevel,
+    };
+  });
+
+  const startIntro = useEffectEvent((
+    viewer: PhotoSphereViewer,
+    targetPitch = 0,
+    targetYaw = 0,
+    targetZoomLevel = defaultZoomLevel,
+  ) => {
     introAnimationRef.current?.cancel();
 
     const autorotate = getAutorotatePlugin(viewer);
@@ -74,7 +106,7 @@ export function PanoramaViewer({
       autorotate,
       targetPitch,
       targetYaw,
-      targetZoomLevel: defaultZoomLevel,
+      targetZoomLevel,
     });
 
     void introAnimationRef.current.then((completed) => {
@@ -99,10 +131,6 @@ export function PanoramaViewer({
     );
     console.error(logPrefix(failedNodeId), "load error", error);
     onLoadError?.(error);
-  });
-
-  const getNodeById = useEffectEvent((nodeId: PanoramaNodeId) => {
-    return availableNodes.find((candidate) => candidate.id === nodeId) ?? null;
   });
 
   const beginLoadAttempt = useEffectEvent((nodeId: PanoramaNodeId) => {
@@ -149,10 +177,20 @@ export function PanoramaViewer({
     console.info(logPrefix(nodeId), "virtual tour node changed");
 
     const activeViewer = viewerRef.current;
+    const initialView = activeViewer
+      ? getNodeInitialView(activeViewer, nodeId)
+      : null;
 
     if (activeViewer && !introCompletedRef.current) {
-      startIntro(activeViewer);
+      startIntro(
+        activeViewer,
+        initialView?.position.pitch ?? 0,
+        initialView?.position.yaw ?? 0,
+        initialView?.zoomLevel ?? defaultZoomLevel,
+      );
     }
+
+    visitedNodeIdsRef.current.add(nodeId);
   });
 
   const loadNode = useEffectEvent(async (
@@ -181,8 +219,14 @@ export function PanoramaViewer({
     try {
       await preflightPanoramaAssets(loadContext.nextNode);
 
+      const initialView = !visitedNodeIdsRef.current.has(nodeId)
+        ? getNodeInitialView(viewer, nodeId)
+        : null;
+
       const completed = await virtualTour.setCurrentNode(nodeId, {
         showLoader: false,
+        rotateTo: initialView?.position,
+        zoomTo: initialView?.zoomLevel,
       });
 
       if (!completed || loadAttemptRef.current !== loadContext.attemptId) {
@@ -199,6 +243,8 @@ export function PanoramaViewer({
     const container = containerRef.current;
     let isDisposed = false;
     let createdViewer: PhotoSphereViewer | null = null;
+    let disposeGalleryInteractionFix: (() => void) | null = null;
+    const visitedNodeIds = visitedNodeIdsRef.current;
     const viewerNodes = galleryNodes?.length ? galleryNodes : [node];
     const initialNode =
       viewerNodes.find((candidate) => candidate.id === node.id) ??
@@ -209,6 +255,7 @@ export function PanoramaViewer({
     }
 
     introCompletedRef.current = false;
+    visitedNodeIds.clear();
 
     void (async () => {
       const loadContext = beginLoadAttempt(initialNode.id);
@@ -228,15 +275,24 @@ export function PanoramaViewer({
             const activeViewer = viewerRef.current;
 
             if (activeViewer && !introCompletedRef.current) {
-              startIntro(activeViewer, pitch, yaw);
+              startIntro(activeViewer, pitch, yaw, defaultZoomLevel);
             }
           },
           onReplayIntro: (viewerInstance) => {
-            if (!currentNodeIdRef.current) {
+            const activeNodeId = currentNodeIdRef.current;
+
+            if (!activeNodeId) {
               return;
             }
 
-            startIntro(viewerInstance);
+            const initialView = getNodeInitialView(viewerInstance, activeNodeId);
+
+            startIntro(
+              viewerInstance,
+              initialView?.position.pitch ?? 0,
+              initialView?.position.yaw ?? 0,
+              initialView?.zoomLevel ?? defaultZoomLevel,
+            );
           },
           onNodeChange: handleNodeChanged,
           onPanoramaError: handleLoadError,
@@ -248,6 +304,7 @@ export function PanoramaViewer({
         }
 
         createdViewer = viewer;
+        disposeGalleryInteractionFix = installGalleryInteractionFix(viewer);
         viewerRef.current = viewer;
         handleReady(viewer);
       } catch (error) {
@@ -262,9 +319,11 @@ export function PanoramaViewer({
       viewerRef.current = null;
       currentNodeIdRef.current = null;
       loadingNodeIdRef.current = null;
+      visitedNodeIds.clear();
       introCompletedRef.current = false;
       introAnimationRef.current?.cancel();
       clearLoadTimeout();
+      disposeGalleryInteractionFix?.();
       createdViewer?.destroy();
     };
   }, [defaultZoomLevel, galleryNodes, node]);
