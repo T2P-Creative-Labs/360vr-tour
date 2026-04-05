@@ -20,9 +20,9 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Docker Dev
+## Docker Production
 
-Run the development server in Docker:
+Build and run the production server in Docker:
 
 ```bash
 docker compose up --build
@@ -32,9 +32,9 @@ Open [http://localhost:3000](http://localhost:3000).
 
 Notes:
 
-- The container runs `next dev` on `0.0.0.0:3000`.
-- Source code is bind-mounted for live editing.
-- `node_modules` and `.next` stay in Docker volumes to avoid host and container dependency mismatches.
+- The image builds the app with `npm run build` during `docker compose up --build`.
+- The container serves the built app with `next start` on `0.0.0.0:3000`.
+- This avoids the development HMR WebSocket endpoint in deployed environments.
 
 ## Learn More
 
@@ -53,4 +53,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 
 ### generate new tour data with gps coordinates from the map
+
+sh```
 npm run generate:tiles:range -- 1 7
+```
