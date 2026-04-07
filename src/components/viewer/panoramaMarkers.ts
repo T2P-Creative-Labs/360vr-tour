@@ -1,6 +1,7 @@
 import type { MarkerConfig } from "@photo-sphere-viewer/markers-plugin";
 import type {
   GpsCoordinates,
+  MarkerTooltip,
   MarkerPosition,
   PanoramaNode,
   TourMarker,
@@ -28,12 +29,28 @@ function toPluginPosition(position: MarkerPosition) {
   };
 }
 
+function getTooltipContent(tooltip: MarkerTooltip | undefined) {
+  if (typeof tooltip === "string") {
+    return tooltip;
+  }
+
+  return tooltip?.content;
+}
+
+function hasPolygon(marker: TourMarker): marker is TourMarker & { polygon: NonNullable<TourMarker["polygon"]> } {
+  return Array.isArray(marker.polygon);
+}
+
 function getMarkerLabel(marker: TourMarker) {
-  return marker.tooltip ?? marker.id;
+  return getTooltipContent(marker.tooltip) ?? marker.id;
 }
 
 function getMarkerPanelContent(marker: TourMarker) {
-  if (marker.html) {
+  if (marker.content) {
+    return marker.content;
+  }
+
+  if (marker.html && !hasPolygon(marker)) {
     return marker.html;
   }
 
@@ -41,6 +58,13 @@ function getMarkerPanelContent(marker: TourMarker) {
 }
 
 function getMarkerVisual(marker: TourMarker) {
+  if (hasPolygon(marker)) {
+    return {
+      polygon: marker.polygon,
+      ...(marker.svgStyle ? { svgStyle: marker.svgStyle } : {}),
+    };
+  }
+
   if (marker.image) {
     return {
       image: marker.image,
@@ -70,6 +94,8 @@ function toViewerMarker(marker: TourMarker): ViewerMarkerConfig {
   const markerVisual = getMarkerVisual(marker);
   const markerPosition = marker.gps
     ? { gps: marker.gps }
+    : hasPolygon(marker)
+      ? {}
     : {
         position: toPluginPosition(
           marker.position ?? { yaw: "0deg", pitch: "0deg" },
@@ -80,7 +106,10 @@ function toViewerMarker(marker: TourMarker): ViewerMarkerConfig {
     id: marker.id,
     ...markerPosition,
     ...markerVisual,
-    anchor: marker.anchor ?? "center center",
+    ...(hasPolygon(marker)
+      ? {}
+      : { anchor: marker.anchor ?? "center center" }),
+    tooltip: marker.tooltip,
     content: getMarkerPanelContent(marker),
     hideList: true,
     visible: true,

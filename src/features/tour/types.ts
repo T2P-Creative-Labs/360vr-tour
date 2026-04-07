@@ -16,6 +16,23 @@ export type TexturePosition = {
 
 export type MarkerPosition = SphericalPosition | TexturePosition;
 
+export type MarkerTooltip =
+  | string
+  | {
+      content: string;
+      position?: string;
+      className?: string;
+      trigger?: "hover" | "click";
+    };
+
+export type MarkerPolygon =
+  | Array<[number, number]>
+  | Array<Array<[number, number]>>
+  | Array<[string, string]>
+  | Array<Array<[string, string]>>
+  | SphericalPosition[]
+  | SphericalPosition[][];
+
 export type GpsCoordinates = [
   longitude: number,
   latitude: number,
@@ -74,14 +91,17 @@ export type TourMarker = {
   id: string;
   position?: MarkerPosition;
   gps?: GpsCoordinates;
-  tooltip?: string;
+  tooltip?: MarkerTooltip;
   html?: string;
   image?: string;
+  polygon?: MarkerPolygon;
   size?: {
     width: number;
     height: number;
   };
   anchor?: string;
+  content?: string;
+  svgStyle?: Record<string, string>;
   map?: StaticMapPoint;
   plan?: PlanPoint;
   data?: Record<string, unknown>;

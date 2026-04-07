@@ -121,14 +121,35 @@ export const panoramaNodes: PanoramaNode[] = [
       },
     }],
     sphereCorrection: { pan: "33deg" },
-    initialView: { yaw: "110deg", pitch: "-10deg", zoomLevel: 30 },
+    initialView: { yaw: "0deg", pitch: "0deg", zoomLevel: 30 },
     map: { x: 180, y: 280, tooltip: "Điểm 01" },
     markers: [
       createInfoMarker("p01-entry", "Lối vào tour", {
         yaw: "-70deg",
         pitch: "0deg",
       }),
-    ],
+      {
+        id: "polygon",
+        polygon: [
+          { yaw: "-45deg", pitch: "-3deg" },
+          { yaw: "-10deg", pitch: "-2deg" },
+          { yaw: "22deg", pitch: "-5deg" },
+          { yaw: "21deg", pitch: "-9deg" },
+          { yaw: "-21deg", pitch: "-17deg" },
+          { yaw: "-52deg", pitch: "-11deg" },
+           { yaw: "-55deg", pitch: "-9deg" },
+        ],
+        svgStyle: {
+          fill: "rgba(200, 0, 0, 0.2)",
+          stroke: "rgba(200, 0, 50, 0.8)",
+          strokeWidth: "2px",
+        },
+        tooltip: {
+          content: "Bãi cỏ nhà máy",
+          position: "bottom right",
+        },
+      },
+    ], 
   }),
   createNode({
     id: "p02",
